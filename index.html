@@ -36,5 +36,74 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <input id="fileInput" type="file" multiple hidden>
   <script src="./app.js" defer></script>
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  const button = document.createElement('button');
+  button.className = 'install-button'; button.textContent = 'App files'; button.style.marginLeft = 'auto';
+  document.getElementById('headerProfile').before(button);
+  const dlg = document.createElement('dialog');
+  dlg.innerHTML = '<div class="dialog-head"><h2>Downloaded apps</h2><button type="button" class="icon-button" id="appFilesClose" aria-label="Close">×</button></div><p class="muted">Save installer files to a folder. Your device handles installation.</p><label class="field">Show folder<select id="appFilesFilter"></select></label><form id="appFilesForm"><label class="field">Choose installer<input id="appFilesInput" type="file" required accept=".apk,.aab,.exe,.msi,.dmg,.pkg,.ipa,.appx,.msix"></label><label class="field">Save to folder<select id="appFilesFolder"></select></label><button class="primary" type="submit" id="appFilesSave">Save app file</button></form><p class="error" id="appFilesMessage" role="status"></p><div class="file-list" id="appFilesList"></div>';
+  document.body.append(dlg);
+  const el = id => document.getElementById(id);
+  const openDb = () => new Promise((resolve,reject) => {
+    const r = indexedDB.open('daniel-files',1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('files')) r.result.createObjectStore('files',{keyPath:'id'}); };
+    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+  });
+  const operate = async (mode, fn) => {
+    const db = await openDb();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction('files',mode), req = fn(tx.objectStore('files'));
+      tx.oncomplete = () => { const result = req.result; db.close(); resolve(result); };
+      tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || Error('Storage unavailable')); };
+    });
+  };
+  const folders = () => {
+    try { const saved = JSON.parse(localStorage.getItem('daniel-workspace')); if (saved && Array.isArray(saved.folders)) return saved.folders; } catch {}
+    return [{id:'games',name:'Games'},{id:'social',name:'Social'},{id:'tools',name:'Tools'}];
+  };
+  const addOption = (select,value,label) => { const opt = document.createElement('option'); opt.value=value; opt.textContent=label; select.append(opt); };
+  const download = f => {
+    const url = URL.createObjectURL(f.blob), a = document.createElement('a');
+    a.href=url; a.download=f.name; a.click(); setTimeout(() => URL.revokeObjectURL(url),30000);
+  };
+  async function listFiles() {
+    const list=el('appFilesList'); list.replaceChildren();
+    try {
+      const files=await operate('readonly',s=>s.getAll());
+      const filter=el('appFilesFilter').value;
+      const items=files.filter(f=>f.kind==='installer' && (!filter || f.folder===filter));
+      if (!items.length) { const p=document.createElement('p'); p.className='muted'; p.textContent='No app files saved in this view yet.'; list.append(p); }
+      for (const f of items) {
+        const row=document.createElement('div'); row.className='file-row';
+        const info=document.createElement('div'); info.className='file-info';
+        const name=document.createElement('strong'); name.textContent=f.name;
+        const sub=document.createElement('small'); sub.textContent=(folders().find(x=>x.id===f.folder)?.name || 'Folder')+' · '+(f.size/1048576).toFixed(1)+' MB';
+        info.append(name,sub); const btn=document.createElement('button'); btn.type='button'; btn.className='secondary'; btn.textContent='Download'; btn.onclick=()=>download(f);
+        row.append(info,btn); list.append(row);
+      }
+    } catch { el('appFilesMessage').textContent='Browser storage is unavailable.'; }
+  }
+  button.onclick=async () => {
+    const filter=el('appFilesFilter'), target=el('appFilesFolder'); filter.replaceChildren(); target.replaceChildren();
+    addOption(filter,'','All folders');
+    for (const f of folders()) { addOption(filter,f.id,f.name); addOption(target,f.id,f.name); }
+    el('appFilesMessage').textContent='';
+    el('appFilesForm').hidden=localStorage.getItem('daniel-profile')!=='Daniel';
+    if (el('appFilesForm').hidden) el('appFilesMessage').textContent='Choose the Daniel profile to save app files.';
+    dlg.showModal(); await listFiles();
+  };
+  el('appFilesClose').onclick=()=>dlg.close();
+  el('appFilesFilter').onchange=listFiles;
+  el('appFilesForm').onsubmit=async e=>{
+    e.preventDefault(); const f=el('appFilesInput').files[0], folder=el('appFilesFolder').value;
+    if (!f || !folder || !/[.](apk|aab|exe|msi|dmg|pkg|ipa|appx|msix)$/i.test(f.name)) { el('appFilesMessage').textContent='Choose an app installer and a folder.'; return; }
+    try {
+      await operate('readwrite',s=>s.put({id:crypto.randomUUID(),name:f.name,type:f.type,size:f.size,blob:f,kind:'installer',folder}));
+      el('appFilesInput').value=''; el('appFilesFilter').value=''; el('appFilesMessage').textContent='App file saved.'; await listFiles();
+    } catch { el('appFilesMessage').textContent='Could not save. Check available browser storage.'; }
+  };
+});
+</script>
 </body>
 </html>

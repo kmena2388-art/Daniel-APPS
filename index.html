@@ -105,5 +105,41 @@ window.addEventListener('DOMContentLoaded', () => {
   };
 });
 </script>
+<style>
+.launch-list{display:grid;gap:9px;max-height:48vh;overflow:auto}.launch-list a{text-decoration:none}.launch-list a:hover{background:#f5f5f1}.launch-list .tile{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:#ffe0d4;color:#a54d32;font-weight:800;flex:none}.launch-list strong,.launch-list small{display:block}.launch-list small{color:#697184;margin-top:3px}.launch-list .launch-arrow{margin-left:auto;color:#697184}
+@media(max-width:700px){.topbar .breadcrumb{display:none}.topbar .launch-button,.topbar .install-button{font-size:12px;padding:8px 10px}.topbar .profile-chip{margin-left:auto}}
+</style>
+<script>
+window.addEventListener('DOMContentLoaded', () => {
+  const button=document.createElement('button'); button.type='button'; button.className='secondary launch-button'; button.textContent='Open apps';
+  document.getElementById('headerProfile').before(button);
+  const dlg=document.createElement('dialog');
+  dlg.innerHTML='<div class="dialog-head"><h2>Open apps</h2><button type="button" class="icon-button" aria-label="Close">×</button></div><p class="muted">Choose a saved app link. Your device may open its installed app when supported.</p><label class="field">Folder<select id="launchFolder"></select></label><input class="search" id="launchSearch" placeholder="Search saved apps" aria-label="Search saved apps"><div class="launch-list" id="launchList"></div>';
+  document.body.append(dlg);
+  const folder=dlg.querySelector('#launchFolder'), search=dlg.querySelector('#launchSearch'), list=dlg.querySelector('#launchList');
+  const defaults={folders:[{id:'games',name:'Games'},{id:'social',name:'Social'},{id:'tools',name:'Tools'}],apps:[{name:'YouTube',url:'https://www.youtube.com',folder:'social'},{name:'Google Maps',url:'https://maps.google.com',folder:'tools'},{name:'Chess.com',url:'https://www.chess.com',folder:'games'}]};
+  let saved=defaults;
+  const option=(value,label)=>{const o=document.createElement('option');o.value=value;o.textContent=label;folder.append(o);};
+  function render() {
+    list.replaceChildren(); const q=search.value.trim().toLowerCase();
+    const matches=saved.apps.filter(a=>a.name.toLowerCase().includes(q)&&(!folder.value||a.folder===folder.value));
+    for(const a of matches) {
+      let url;try{url=new URL(a.url);}catch{continue;} if(url.protocol!=='https:')continue;
+      const link=document.createElement('a');link.className='shortcut';link.href=url.href;
+      const tile=document.createElement('span');tile.className='tile';tile.textContent=a.name.slice(0,1).toUpperCase();
+      const info=document.createElement('span'),name=document.createElement('strong'),sub=document.createElement('small');name.textContent=a.name;sub.textContent=saved.folders.find(f=>f.id===a.folder)?.name||'Saved app';info.append(name,sub);
+      const arrow=document.createElement('span');arrow.className='launch-arrow';arrow.textContent='↗';link.append(tile,info,arrow);
+      link.addEventListener('click',()=>dlg.close());list.append(link);
+    }
+    if(!list.children.length){const p=document.createElement('p');p.className='muted';p.textContent='No matching saved apps. Add a shortcut first.';list.append(p);}
+  }
+  button.onclick=()=>{
+    try{const d=JSON.parse(localStorage.getItem('daniel-workspace'));saved=d&&Array.isArray(d.apps)&&Array.isArray(d.folders)?d:defaults;}catch{saved=defaults;}
+    folder.replaceChildren();option('','All folders');for(const f of saved.folders)option(f.id,f.name);
+    search.value='';render();dlg.showModal();
+  };
+  dlg.querySelector('.icon-button').onclick=()=>dlg.close();folder.onchange=render;search.oninput=render;
+});
+</script>
 </body>
 </html>
